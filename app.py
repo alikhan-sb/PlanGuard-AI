@@ -42,12 +42,27 @@ def create_pdf_report(score, confidence, drawing_type, report_text, image_bytes=
         bottomMargin=20 * mm
     )
 
-    # Шрифт с поддержкой кириллицы
-    font_path = "C:/Windows/Fonts/arial.ttf"
-    bold_font_path = "C:/Windows/Fonts/arialbd.ttf"
+    # Шрифт с поддержкой кириллицы для Windows и Streamlit Cloud
+    from pathlib import Path
 
-    pdfmetrics.registerFont(TTFont("Arial", font_path))
-    pdfmetrics.registerFont(TTFont("Arial-Bold", bold_font_path))
+    font_candidates = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf")
+    ]
+
+    bold_font_candidates = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("C:/Windows/Fonts/arialbd.ttf")
+    ]
+
+    font_path = next((p for p in font_candidates if p.exists()), None)
+    bold_font_path = next((p for p in bold_font_candidates if p.exists()), None)
+
+    if font_path is None or bold_font_path is None:
+        raise FileNotFoundError("Не найдены шрифты для PDF")
+
+    pdfmetrics.registerFont(TTFont("Arial", str(font_path)))
+    pdfmetrics.registerFont(TTFont("Arial-Bold", str(bold_font_path)))
 
     styles = getSampleStyleSheet()
 
