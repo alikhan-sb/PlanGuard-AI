@@ -5,8 +5,11 @@ import fitz
 import io
 import re
 import base64
-
+import base64
+import cv2
+import numpy as np
 from io import BytesIO
+from norms import build_normative_prompt
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -27,6 +30,58 @@ from reportlab.pdfbase.ttfonts import TTFont
 from pathlib import Path
 from google import genai
 from google.genai import types
+
+import os
+
+LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png")
+
+if os.path.exists(LOGO_PATH):
+    with open(LOGO_PATH, "rb") as logo_file:
+        logo_base64 = base64.b64encode(logo_file.read()).decode()
+
+    print("Логотип загружен:", len(logo_base64), "символов")
+        
+else:
+    logo_base64 = ""
+    print("ЛОГОТИП НЕ НАЙДЕН:", LOGO_PATH)
+    
+
+def preprocess_image(image_bytes):
+    """Предварительная обработка архитектурного чертежа через OpenCV."""
+
+    image_array = np.frombuffer(image_bytes, np.uint8)
+    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+
+    if image is None:
+        raise ValueError("Не удалось обработать изображение.")
+
+    # Переводим изображение в оттенки серого
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+    # Уменьшаем шум, сохраняя линии чертежа
+    denoised = cv2.fastNlMeansDenoising(
+        gray,
+        None,
+        10,
+        7,
+        21
+    )
+
+    # Улучшаем локальную контрастность
+    clahe = cv2.createCLAHE(
+        clipLimit=2.0,
+        tileGridSize=(8, 8)
+    )
+
+    processed = clahe.apply(denoised)
+
+    # Возвращаем изображение в формате PNG
+    success, encoded = cv2.imencode(".png", processed)
+
+    if not success:
+        raise ValueError("Не удалось сохранить обработанное изображение.")
+
+    return encoded.tobytes()
 
 def create_pdf_report(score, confidence, drawing_type, report_text, image_bytes=None):
     from html import escape
@@ -343,11 +398,63 @@ else:
 st.markdown(f"""
 
 <style>
-.stApp {{
-    background: #F3F2EE;
-    color: #252C35;
-    font-family: "Inter", "Segoe UI", sans-serif;
-}}
+        .stApp {{
+            background-color: #F4F1EA;
+        }}
+
+        div.stButton > button {{
+            background-color: #1F5A4C;
+            color: #FFFFFF;
+            border: 1px solid #1F5A4C;
+            border-radius: 999px;
+            padding: 12px 22px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }}
+
+        div.stButton > button:hover {{
+            background-color: #174638;
+            border-color: #174638;
+            color: #FFFFFF;
+        }}
+
+        div.stButton > button:focus {{
+            color: #FFFFFF;
+            border-color: #1F5A4C;
+            box-shadow: 0 0 0 2px rgba(31, 90, 76, 0.2);
+        }}
+
+        .feature-card {{
+            background: #FFFFFF;
+            border: 1px solid #E2E8EC;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 4px 16px rgba(24, 43, 58, 0.04);
+            transition: all 0.25s ease;
+        }}
+
+        .feature-card:hover {{
+            border-color: #4D8B83;
+            box-shadow: 0 8px 24px rgba(24, 43, 58, 0.08);
+            transform: translateY(-3px);
+        }}
+
+        h1, h2, h3 {{
+            color: #182B3A;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }}
+
+        p, label, .stMarkdown {{
+            color: #475569;
+        }}
+
+        .section-title {{
+            color: #182B3A;
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 18px;
+        }}
 
 header[data-testid="stHeader"] {{
     background: transparent;
@@ -397,6 +504,24 @@ header[data-testid="stHeader"] {{
     font-weight: 650;
     letter-spacing: -0.5px;
 }}
+
+        .brand {{
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }}
+
+        .brand img {{
+            width: 42px;
+            height: 42px;
+            object-fit: contain;
+        }}
+
+        .brand span {{
+            color: #FFFFFF;
+            font-size: 21px;
+            font-weight: 700;
+        }}
 
 .nav-links {{
     display: flex;
@@ -729,26 +854,46 @@ p, label {{
 
 # Главный экран
 
-st.html("""
+
+st.html(f"""
 <div class="hero" id="home">
     <div class="navbar">
-        <div class="brand">⌂ PlanGuard AI</div>
+        <div class="brand">
+            <img
+                src="data:image/png;base64,{logo_base64}"
+                alt="PlanGuard AI"
+                style="
+                    width:44px;
+                    height:44px;
+                    object-fit:cover;
+                    border-radius:50%;
+                    display:block;
+                "
+            >
+            <span>PlanGuard AI</span>
+        </div>
 
         <div class="nav-links">
-            <a href="#home" onclick="document.getElementById('home').scrollIntoView({behavior: 'smooth'}); return false;">Главная</a>
-            <a href="#features" onclick="document.getElementById('features').scrollIntoView({behavior: 'smooth'}); return false;">Возможности</a>
+            <a href="#home">Главная</a>
+            <a href="#features">Возможности</a>
             <a href="#about">О проекте</a>
         </div>
     </div>
 
     <div class="hero-content">
-        <div class="hero-label">AI POWERED ARCHITECTURAL ANALYSIS</div>
-        <h1>PlanGuard <span>AI</span></h1>
+        <div class="hero-label">ИНТЕЛЛЕКТУАЛЬНЫЙ АНАЛИЗ АРХИТЕКТУРЫ</div>
+
+        <h1>
+            PlanGuard
+            <span>AI</span>
+        </h1>
+
         <p>
-            Интеллектуальный анализ архитектурных планировок.
-            Выявляйте потенциальные ошибки, оценивайте проектные решения
-            и получайте рекомендации с помощью искусственного интеллекта.
+            PlanGuard AI анализирует архитектурные планировки,
+            выявляет потенциальные проблемы и помогает
+            улучшать проектные решения.
         </p>
+
         <div class="hero-note">
             ПРОВЕРКА · АНАЛИЗ · ОПТИМИЗАЦИЯ
         </div>
@@ -756,61 +901,199 @@ st.html("""
 </div>
 """)
 
+
 st.markdown("<div style='height:25px'></div>", unsafe_allow_html=True)
+
+
+# Выбор типа здания
+
+st.markdown("""
+<div style="
+    margin-top: 35px;
+    margin-bottom: 12px;
+">
+    <div style="
+        color: #1F5A4C;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+    ">
+        НАЧАЛО РАБОТЫ
+    </div>
+    <div style="
+        color: #14201C;
+        font-size: 26px;
+        font-weight: 700;
+        margin-top: 5px;
+    ">
+        Анализ архитектурного проекта
+    </div>
+    <div style="
+        color: #68736F;
+        font-size: 14px;
+        margin-top: 5px;
+    ">
+        Выберите тип здания и загрузите чертёж для проверки
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+st.html("**Тип здания**")
+
+building_type = st.selectbox(
+    "Выберите категорию объекта",
+    [
+        "ИЖД",
+        "Выставочные и культурные здания"
+    ],
+    index=1,
+    key="building_type"
+)
 
 
 
 # Загрузка чертежа
 
 st.html("""
-<div class="upload-card">
+<div style="
+    background: #FFFFFF;
+    border: 1px solid #E5E0D5;
+    border-radius: 18px;
+    padding: 30px;
+    margin-top: 20px;
+    margin-bottom: 12px;
+    text-align: center;
+">
     <div style="
-        display:flex;
-        align-items:center;
-        gap:10px;
-        margin-bottom:14px;
-    ">
-        <div style="
-            width:42px;
-            height:42px;
-            background:#EAF0ED;
-            border-radius:12px;
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            font-size:21px;
-        ">📐</div>
+        font-size: 38px;
+        margin-bottom: 12px;
+    ">📐</div>
 
-        <div>
-            <div class="section-title">Загрузите архитектурный чертёж</div>
-            <div class="section-subtitle">
-                Начните анализ вашего проекта
-            </div>
-        </div>
+    <div style="
+        color: #14201C;
+        font-size: 21px;
+        font-weight: 700;
+        margin-bottom: 8px;
+    ">
+        Перетащите чертёж сюда
     </div>
 
-    <p style="
-        color:#68736F;
-        font-size:14px;
-        margin-bottom:8px;
+    <div style="
+        color: #68736F;
+        font-size: 13px;
+        margin-bottom: 22px;
     ">
-        Добавьте изображение или PDF-документ с планировкой здания.
-        Искусственный интеллект изучит чертёж и подготовит рекомендации.
-    </p>
+        PNG, JPG или PDF · до 200 МБ
+    </div>
 
     <div style="
-        display:inline-block;
-        background:#F0F3F1;
-        color:#68736F;
-        padding:6px 11px;
-        border-radius:7px;
-        font-size:12px;
-        letter-spacing:0.4px;
+        color: #4A5650;
+        font-size: 12px;
+        margin-top: 15px;
     ">
-        PNG · JPG · JPEG · PDF
+        Файл обрабатывается локально, OpenCV очищает
+        чертёж перед анализом
     </div>
 </div>
 """)
+
+
+
+st.html("""
+<style>
+
+/* Растягиваем загрузчик */
+div[data-testid="stFileUploader"] {
+    width: 100% !important;
+}
+
+/* Сам контейнер */
+div[data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"] {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    width: 100% !important;
+    min-height: 220px !important;
+    box-sizing: border-box !important;
+    background-color: #F4F1EA !important;
+    background-image:
+        linear-gradient(rgba(31,90,76,0.09) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(31,90,76,0.09) 1px, transparent 1px) !important;
+    background-size: 24px 24px !important;
+    border: 2px dashed #A7BDAF !important;
+    border-radius: 18px !important;
+    padding: 45px 30px !important;
+}
+
+/* Центрируем содержимое */
+div[data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"] > div {
+    justify-content: center !important;
+    align-items: center !important;
+    text-align: center !important;
+}
+
+
+
+
+/* Расположение элементов загрузчика */
+div[data-testid="stFileUploaderDropzone"] {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    gap: 14px !important;
+}
+
+/* Контейнер кнопки */
+div[data-testid="stFileUploaderDropzone"] > span {
+    display: flex !important;
+    justify-content: center !important;
+    width: 100% !important;
+}
+
+
+/* Кнопка загрузки */
+div[data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"] {
+    all: unset !important;
+    box-sizing: border-box !important;
+    width: 230px !important;
+    height: 56px !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    background: #FFFFFF !important;
+    border: 1px solid #1F5A4C !important;
+    border-radius: 12px !important;
+    cursor: pointer !important;
+}
+
+/* Текст кнопки */
+div[data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"] p {
+    color: #1F5A4C !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+}
+
+/* Наведение */
+div[data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"]:hover {
+    background: #1F5A4C !important;
+}
+
+div[data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"]:hover p {
+    color: #FFFFFF !important;
+}
+
+
+
+</style>
+""")
+
+
 
 uploaded_file = st.file_uploader(
     "Выберите файл или перетащите его сюда",
@@ -824,34 +1107,181 @@ uploaded_file = st.file_uploader(
 
 st.html("""
 <div id="features" style="
-    display:grid;
-    grid-template-columns:repeat(3, minmax(0, 1fr));
-    gap:20px;
-    width:100%;
-    margin-top:10px;
-    margin-bottom:25px;
-    align-items:stretch;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    width: 100%;
+    margin-top: 20px;
+    margin-bottom: 35px;
+    align-items: stretch;
 ">
 
-    <div class="feature-card">
-        <div class="feature-icon">🛡️</div>
-        <h3>Анализ требований</h3>
-        <p>Предварительная оценка архитектурных решений и выявление потенциальных ошибок.</p>
+    <div style="
+        background: #E9E4D8;
+        border: 1px solid #DED8CB;
+        border-radius: 18px;
+        padding: 26px 24px;
+        transition: all 0.3s ease;
+    ">
+        <div style="
+            width: 48px;
+            height: 48px;
+            background: #D5E3D9;
+            color: #1F5A4C;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 23px;
+            margin-bottom: 22px;
+        ">🛡️</div>
+
+        <h3 style="
+            color: #14201C;
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        ">Анализ требований</h3>
+
+        <p style="
+            color: #4A5650;
+            font-size: 14px;
+            line-height: 1.7;
+            margin: 0;
+        ">
+            Предварительная оценка архитектурных решений
+            и выявление потенциальных ошибок.
+        </p>
     </div>
 
-    <div class="feature-card">
-        <div class="feature-icon">⚡</div>
-        <h3>Быстрый анализ</h3>
-        <p>Интеллектуальное распознавание помещений и оценка функциональности планировки.</p>
+    <div style="
+        background: #E9E4D8;
+        border: 1px solid #DED8CB;
+        border-radius: 18px;
+        padding: 26px 24px;
+        transition: all 0.3s ease;
+    ">
+        <div style="
+            width: 48px;
+            height: 48px;
+            background: #D5E3D9;
+            color: #1F5A4C;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 23px;
+            margin-bottom: 22px;
+        ">⚡</div>
+
+        <h3 style="
+            color: #14201C;
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        ">Быстрый анализ</h3>
+
+        <p style="
+            color: #4A5650;
+            font-size: 14px;
+            line-height: 1.7;
+            margin: 0;
+        ">
+            Интеллектуальное распознавание помещений
+            и оценка функциональности планировки.
+        </p>
     </div>
 
-    <div class="feature-card">
-        <div class="feature-icon">📊</div>
-        <h3>Подробный отчёт</h3>
-        <p>Структурированные результаты анализа и рекомендации по улучшению проекта.</p>
+    <div style="
+        background: #E9E4D8;
+        border: 1px solid #DED8CB;
+        border-radius: 18px;
+        padding: 26px 24px;
+        transition: all 0.3s ease;
+    ">
+        <div style="
+            width: 48px;
+            height: 48px;
+            background: #D5E3D9;
+            color: #1F5A4C;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 23px;
+            margin-bottom: 22px;
+        ">📊</div>
+
+        <h3 style="
+            color: #14201C;
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        ">Подробный отчёт</h3>
+
+        <p style="
+            color: #4A5650;
+            font-size: 14px;
+            line-height: 1.7;
+            margin: 0;
+        ">
+            Структурированные результаты анализа
+            и рекомендации по улучшению проекта.
+        </p>
     </div>
 
 </div>
+""")
+
+st.html("""
+<style>
+    #features > div {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        cursor: default;
+    }
+
+    #features > div:hover {
+        transform: translateY(-7px);
+        box-shadow: 0 14px 30px rgba(20, 32, 28, 0.13);
+        border-color: #B9CDBF;
+    }
+
+.st-key-report_container h1,
+.st-key-report_container h2,
+.st-key-report_container h3 {
+    color: #1F5A4C !important;
+    font-weight: 700;
+    margin-top: 24px;
+    margin-bottom: 12px;
+}
+
+.st-key-report_container p,
+.st-key-report_container li {
+    color: #3C4742 !important;
+    line-height: 1.8;
+}
+
+.st-key-report_container strong {
+    color: #14201C !important;
+}
+
+.st-key-report_container ul,
+.st-key-report_container ol {
+    padding-left: 25px;
+    margin-top: 10px;
+    margin-bottom: 18px;
+}
+
+.st-key-report_container li {
+    padding-left: 5px;
+    margin-bottom: 8px;
+}
+
+.st-key-report_container li::marker {
+    color: #1F5A4C;
+}
+
+</style>
 """)
 
 
@@ -943,11 +1373,24 @@ if uploaded_file:
                     image.save(image_buffer, format="PNG")
                     image_bytes = image_buffer.getvalue()
 
-                   
+                    st.expander("Проверка нормативной базы").write(
+                        build_normative_prompt(building_type)
+                    )
 
-                    prompt = """
+                    prompt = f"""
 Ты — PlanGuard AI, интеллектуальный помощник по предварительному
 анализу архитектурных планировок.
+КАТЕГОРИЯ ЗДАНИЯ, ВЫБРАННАЯ ПОЛЬЗОВАТЕЛЕМ:
+
+{building_type}
+
+Учитывай эту категорию при анализе функционального зонирования,
+назначения помещений, организации пространства и рекомендаций.
+
+Не определяй категорию здания заново, если пользователь уже выбрал её.
+При этом обязательно самостоятельно определяй тип загруженного чертежа.
+
+{build_normative_prompt(building_type)}
 
 ПЕРВЫЙ ЭТАП — ОПРЕДЕЛЕНИЕ ТИПА ЧЕРТЕЖА
 
@@ -1055,7 +1498,51 @@ if uploaded_file:
 
 Не предлагай изменения несущих конструкций без подтверждённых данных.
 
-## 9. ИТОГОВОЕ ЗАКЛЮЧЕНИЕ
+
+
+## 9. ПРЕДВАРИТЕЛЬНАЯ ПРОВЕРКА ПО НОРМАТИВАМ РК
+
+Проведи отдельную нормативную проверку на основании требований,
+которые переданы в начале промпта.
+
+ОБЯЗАТЕЛЬНО:
+
+1. Проверь КАЖДОЕ требование из блока
+«ТРЕБОВАНИЯ ДЛЯ ПРОВЕРКИ» отдельно.
+2. Количество проверок в отчёте должно совпадать
+с количеством требований в переданном списке.
+3. Не пропускай требования.
+4. Не объединяй разные требования в одну проверку.
+5. Сохраняй исходные номера пунктов и названия документов.
+6. Не заменяй конкретный пункт словами
+«Требуется уточнение профильных требований».
+7. Если невозможно проверить требование по чертежу,
+сохрани его номер и укажи «НЕДОСТАТОЧНО ДАННЫХ».
+8. Не придумывай дополнительные пункты и нормативные значения.
+9. Не объявляй соответствие, если для этого недостаточно размеров,
+расчётов или других исходных данных.
+
+Для каждого требования используй отдельную запись:
+
+- Нормативный документ:
+- Номер пункта:
+- Название требования:
+- Результат проверки:
+  СООТВЕТСТВУЕТ /
+  ВОЗМОЖНОЕ НЕСООТВЕТСТВИЕ /
+  НЕДОСТАТОЧНО ДАННЫХ
+- Обоснование:
+- Какие данные необходимы для окончательной проверки:
+
+В конце укажи общий статус нормативной проверки.
+
+Если требования в нормативной базе отсутствуют,
+не создавай фиктивные проверки.
+
+## 10. ИТОГОВОЕ ЗАКЛЮЧЕНИЕ
+
+
+## 10. ИТОГОВОЕ ЗАКЛЮЧЕНИЕ
 Кратко подведи итоги:
 - Общая характеристика планировки.
 - Основные преимущества.
@@ -1112,16 +1599,59 @@ if uploaded_file:
 Уверенность анализа показывает надёжность распознавания и интерпретации самого чертежа, а не качество проекта.
 
 Не добавляй пояснения в эти две строки.
+
+ВИЗУАЛЬНАЯ РАЗМЕТКА АРХИТЕКТУРНОГО ЧЕРТЕЖА
+
+Дополнительно подготовь координаты обнаруженных проблем для последующей визуальной разметки через OpenCV.
+
+Правила:
+
+1. Используй координаты относительно всего изображения.
+2. Начало координат находится в левом верхнем углу.
+3. Используй нормализованную шкалу от 0 до 1000 по обеим осям.
+4. Для каждой проблемы указывай прямоугольную область: x1, y1, x2, y2.
+5. Координаты должны соответствовать реальному расположению проблемы на чертеже.
+6. Не придумывай координаты, если проблему невозможно точно локализовать.
+7. Не отмечай области, в которых проблема только предполагается.
+8. Если проблема не имеет чёткой локализации, не включай её в визуальную разметку.
+
+ФОРМАТ РАЗМЕТКИ:
+
+РАЗМЕТКА_ЧЕРТЕЖА:
+ПРОБЛЕМА:
+КООРДИНАТЫ: x1=..., y1=..., x2=..., y2=...
+СТАТУС: ПОДТВЕРЖДЁННАЯ / ПОТЕНЦИАЛЬНЫЙ РИСК
+ОПИСАНИЕ: краткое название проблемы
+
+Если обнаруженных и локализованных проблем нет, укажи:
+РАЗМЕТКА_ЧЕРТЕЖА: НЕТ ОБЛАСТЕЙ ДЛЯ ОТМЕТКИ
+
+Не изменяй основной текстовый отчёт ради визуальной разметки.
+Не заменяй текстовые рекомендации координатами.
 """
 
 
+
+                    processed_image_bytes = preprocess_image(image_bytes)
+
+                    with st.expander("Предварительная обработка OpenCV", expanded=False):
+
+                        col1, col2 = st.columns(2)
+
+                        with col1:
+                            st.caption("Исходный чертёж")
+                            st.image(image_bytes, use_container_width=True)
+
+                        with col2:
+                            st.caption("После обработки OpenCV")
+                            st.image(processed_image_bytes, use_container_width=True)
 
                     response = client.models.generate_content(
                         model="gemini-3.5-flash-lite",
                         contents=[
                             prompt,
                             types.Part.from_bytes(
-                                data=image_bytes,
+                                data=processed_image_bytes,
                                 mime_type="image/png"
                             )
                         ]
@@ -1157,6 +1687,99 @@ if uploaded_file:
                     flags=re.IGNORECASE
                 ).strip()
 
+                # Извлекаем координаты проблем для OpenCV
+                marked_image = cv2.imdecode(
+                    np.frombuffer(processed_image_bytes, np.uint8),
+                    cv2.IMREAD_COLOR
+                )
+
+                matches = []
+                if marked_image is not None:
+                    height, width = marked_image.shape[:2]
+
+                    pattern = (
+                        r"ПРОБЛЕМА:\s*(.*?)\s*"
+                        r"КООРДИНАТЫ:\s*x1=(\d+),\s*y1=(\d+),\s*"
+                        r"x2=(\d+),\s*y2=(\d+)\s*"
+                        r"СТАТУС:\s*(ПОДТВЕРЖДЁННАЯ|ПОТЕНЦИАЛЬНЫЙ РИСК)\s*"
+                        r"ОПИСАНИЕ:\s*(.*)"
+                    )
+
+                    matches = re.findall(
+                        pattern,
+                        result_text,
+                        re.IGNORECASE
+                    )
+
+                    for match in matches:
+                        problem, x1, y1, x2, y2, status, description = match
+
+                        x1 = int(int(x1) * width / 1000)
+                        y1 = int(int(y1) * height / 1000)
+                        x2 = int(int(x2) * width / 1000)
+                        y2 = int(int(y2) * height / 1000)
+
+                        x1 = max(0, min(x1, width - 1))
+                        y1 = max(0, min(y1, height - 1))
+                        x2 = max(0, min(x2, width - 1))
+                        y2 = max(0, min(y2, height - 1))
+
+                        if x2 <= x1 or y2 <= y1:
+                            continue
+
+                        color = (
+                            (0, 0, 255)
+                            if "ПОДТВЕРЖДЁННАЯ" in status.upper()
+                            else (0, 165, 255)
+                        )
+
+                        cv2.rectangle(
+                            marked_image,
+                            (x1, y1),
+                            (x2, y2),
+                            color,
+                            3
+                        )
+
+                        cv2.putText(
+                            marked_image,
+                            problem[:35],
+                            (x1, max(y1 - 10, 20)),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.6,
+                            color,
+                            2
+                        )
+
+                    marked_image = cv2.cvtColor(
+                        marked_image,
+                        cv2.COLOR_BGR2RGB
+                    )
+
+                # Показываем чертёж с отмеченными проблемами
+                with st.expander("Визуальная разметка чертежа", expanded=True):
+                    if marked_image is not None and matches:
+                        st.image(
+                            marked_image,
+                            caption="Предварительная AI-разметка проблем",
+                            width=650
+                        )
+
+                        st.markdown(
+                            '<span style="color:#FF3333; font-weight:700;">'
+                            '🟥 Подтверждённая проблема</span>',
+                            unsafe_allow_html=True
+                        )
+
+                        st.markdown(
+                            '<span style="color:#FFA500; font-weight:700;">'
+                            '🟧 Потенциальный риск</span>',
+                            unsafe_allow_html=True
+                        )
+
+                    else:
+                        st.info("AI не обнаружил областей, которые можно уверенно отметить.")
+
                 # Получаем оценку
                 score_match = re.search(
                     r"(?:ОЦЕНКА_ПРОЕКТА|ОБЩАЯ ПРЕДВАРИТЕЛЬНАЯ ОЦЕНКА)\s*:?\s*(\d{1,3})",
@@ -1187,46 +1810,114 @@ if uploaded_file:
                 )
                 drawing_type = re.sub(r"[*_`]", "", drawing_type).strip(" -")
 
-                # Карточки результатов
-                st.markdown("### Итоги анализа")
+
+                st.html("""
+                <style>
+                .st-key-analysis_results {
+                    background: #14201C;
+                    border: 1px solid #30443B;
+                    border-radius: 22px;
+                    padding: 28px;
+                    margin-top: 25px;
+                    margin-bottom: 25px;
+                }
+
+                .st-key-analysis_results h3 {
+                    color: #FFFFFF !important;
+                }
+                </style>
+                """)
+
+                with st.container(key="analysis_results"):
+
+                    # Карточки результатов
+                    st.markdown("### Итоги анализа")
+
 
                 col1, col2, col3 = st.columns(3)
 
                 with col1:
-                    st.markdown(f"""
-                    <div style="background:#FFFFFF;border:1px solid #E5E5DF;
-                    border-radius:14px;padding:18px;min-height:125px;">
-                        <div style="color:#818984;font-size:11px;">ОЦЕНКА ПРОЕКТА</div>
-                        <div style="color:#303A38;font-size:25px;font-weight:700;margin-top:12px;">
-                            {score}
+                    st.html(f"""
+                    <div style="
+                        background:#14201C;
+                        border:1px solid #30443B;
+                        border-radius:16px;
+                        padding:22px;
+                        min-height:135px;
+                    ">
+                        <div style="color:#AAB8B0;font-size:11px;
+                        letter-spacing:1px;">ОЦЕНКА ПРОЕКТА</div>
+
+                        <div style="color:#8FD1B9;font-size:32px;
+                        font-weight:700;margin-top:14px;">
+                            {score}<span style="font-size:15px;color:#AAB8B0;"> / 100</span>
                         </div>
-                        <div style="color:#818984;font-size:11px;">Предварительная оценка</div>
+
+                        <div style="
+                            width:100%;
+                            height:7px;
+                            background:#30443B;
+                            border-radius:10px;
+                            margin-top:14px;
+                            overflow:hidden;
+                        ">
+                            <div style="
+                                width:{max(0, min(100, int(score))) if str(score).isdigit() else 0}%;
+                                height:100%;
+                                background:#8FD1B9;
+                                border-radius:10px;
+                            "></div>
+                        </div>
+
+                        <div style="color:#AAB8B0;font-size:11px;
+                        margin-top:9px;">Предварительная оценка проекта</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                 with col2:
-                    st.markdown(f"""
-                    <div style="background:#FFFFFF;border:1px solid #E5E5DF;
-                    border-radius:14px;padding:18px;min-height:125px;">
-                        <div style="color:#818984;font-size:11px;">УВЕРЕННОСТЬ АНАЛИЗА</div>
-                        <div style="color:#647D78;font-size:23px;font-weight:700;margin-top:12px;">
+                    st.html(f"""
+                    <div style="
+                        background:#14201C;
+                        border:1px solid #30443B;
+                        border-radius:16px;
+                        padding:22px;
+                        min-height:135px;
+                    ">
+                        <div style="color:#AAB8B0;font-size:11px;
+                        letter-spacing:1px;">УВЕРЕННОСТЬ АНАЛИЗА</div>
+
+                        <div style="color:#8FD1B9;font-size:23px;
+                        font-weight:700;margin-top:18px;">
                             {confidence}
                         </div>
-                        <div style="color:#818984;font-size:11px;">Надёжность распознавания</div>
+
+                        <div style="color:#AAB8B0;font-size:11px;
+                        margin-top:8px;">Надёжность распознавания</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                 with col3:
-                    st.markdown(f"""
-                    <div style="background:#FFFFFF;border:1px solid #E5E5DF;
-                    border-radius:14px;padding:18px;min-height:125px;overflow:hidden;">
-                        <div style="color:#818984;font-size:11px;">ТИП ЧЕРТЕЖА</div>
-                        <div style="color:#303A38;font-size:16px;font-weight:700;margin-top:12px;line-height:1.3;">
+                    st.html(f"""
+                    <div style="
+                        background:#14201C;
+                        border:1px solid #30443B;
+                        border-radius:16px;
+                        padding:22px;
+                        min-height:135px;
+                        overflow:hidden;
+                    ">
+                        <div style="color:#AAB8B0;font-size:11px;
+                        letter-spacing:1px;">ТИП ЧЕРТЕЖА</div>
+
+                        <div style="color:#FFFFFF;font-size:16px;
+                        font-weight:700;margin-top:18px;line-height:1.4;">
                             {drawing_type}
                         </div>
-                        <div style="color:#818984;font-size:11px;">Определён AI</div>
+
+                        <div style="color:#AAB8B0;font-size:11px;
+                        margin-top:8px;">Определён AI</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                 # Подробный отчёт
                 st.markdown("### Результаты анализа")
@@ -1251,17 +1942,110 @@ if uploaded_file:
                     report_text
                 ).strip()
 
+                st.html("""
+                <style>
+                    .report-heading {
+                        color: #1F5A4C;
+                        font-size: 14px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        margin: 28px 0 12px 0;
+                        text-transform: uppercase;
+                    }
+
+                    .analysis-text {
+                        width: 100% !important;
+                        max-width: none !important;
+                        box-sizing: border-box !important;
+                        background: #F4F1EA;
+                        border: 1px solid #DED8CB;
+                        border-radius: 18px;
+                        padding: 28px;
+                        color: #26342E;
+                        line-height: 1.8;
+                        font-size: 14px;
+                    }
+
+                    .analysis-text h1,
+                    .analysis-text h2,
+                    .analysis-text h3 {
+                        color: #1F5A4C;
+                        font-weight: 700;
+                        margin-top: 28px;
+                        margin-bottom: 12px;
+                    }
+
+                    .analysis-text strong {
+                        color: #14201C;
+                    }
+
+                    .analysis-text ul,
+                    .analysis-text ol {
+                        padding-left: 24px;
+                    }
+
+                    .analysis-text li {
+                        margin-bottom: 8px;
+                    }
+
+                    .analysis-text hr {
+                        border: none;
+                        border-top: 1px solid #DED8CB;
+                        margin: 24px 0;
+                    }
+
+                    @media (max-width: 700px) {
+                        .analysis-text {
+                            padding: 17px;
+                            font-size: 13px;
+                        }
+                    }
+                </style>
+                """)
+
                 st.markdown(
-                    '<div class="analysis-text">',
+                    f'<div class="analysis-text">{report_text}</div>',
                     unsafe_allow_html=True
                 )
-                st.markdown(report_text)
-                st.markdown("</div>", unsafe_allow_html=True)
 
-                st.info(
-                    "Результат является предварительным анализом "
-                    "и не заменяет официальную проверку проекта."
-                )
+                st.html("""
+                <div style="
+                    display: flex;
+                    gap: 14px;
+                    align-items: flex-start;
+                    background: #F4F1EA;
+                    border: 1px solid #DED8CB;
+                    border-left: 4px solid #E0661F;
+                    border-radius: 12px;
+                    padding: 16px 20px;
+                    margin-top: 20px;
+                    margin-bottom: 25px;
+                ">
+                    <div style="
+                        color: #E0661F;
+                        font-size: 21px;
+                        font-weight: 700;
+                    ">!</div>
+
+                    <div>
+                        <div style="
+                            color: #14201C;
+                            font-weight: 700;
+                            margin-bottom: 5px;
+                        ">Важно учитывать</div>
+
+                        <div style="
+                            color: #4A5650;
+                            font-size: 14px;
+                            line-height: 1.6;
+                        ">
+                            Результат является предварительным анализом
+                            и не заменяет официальную проверку проекта
+                            квалифицированным специалистом.
+                        </div>
+                    </div>
+                </div>
+                """)
 
                 # Создание PDF-отчёта
 
@@ -1273,7 +2057,6 @@ if uploaded_file:
                     image_bytes
                 )
 
-
                 st.download_button(
                     label="📄 Скачать PDF-отчёт",
                     data=pdf_file,
@@ -1281,6 +2064,7 @@ if uploaded_file:
                     mime="application/pdf",
                     use_container_width=True
                 )
+
 
 
 
