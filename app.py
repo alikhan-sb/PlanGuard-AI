@@ -1090,7 +1090,41 @@ div[data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"]:h
     color: #FFFFFF !important;
 }
 
+/* Белый текст на зелёных кнопках */
+div.stButton > button[kind="primary"] {
+    color: #FFFFFF !important;
+}
 
+div.stButton > button[kind="primary"] p {
+    color: #FFFFFF !important;
+}
+
+/* Текст кнопки «Начать анализ» */
+div.stButton button[kind="primary"] p {
+    color: #FFFFFF !important;
+}м
+
+/* Контрастный белый текст кнопки */
+div.stButton button[kind="primary"],
+div.stButton button[kind="primary"] *,
+div.stButton button[kind="primary"] p,
+div.stButton button[kind="primary"] span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+/* Белая надпись на кнопке анализа */
+div.stButton button[kind="primary"] {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+div.stButton button[kind="primary"] p,
+div.stButton button[kind="primary"] span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
 
 </style>
 """)
@@ -1360,7 +1394,7 @@ if uploaded_file:
             "Нажмите кнопку, чтобы Gemini изучил ваш чертёж."
         )
 
-        if st.button("✦ Начать анализ", use_container_width=True):
+        if st.button("✦ Начать анализ", type="primary", use_container_width=True):
 
             try:
                 with st.spinner(
