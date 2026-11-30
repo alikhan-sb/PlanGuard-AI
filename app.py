@@ -374,9 +374,11 @@ def create_pdf_report(score, confidence, drawing_type, report_text, image_bytes=
     return buffer.getvalue()
 
 
+from PIL import Image
+
 st.set_page_config(
     page_title="PlanGuard AI",
-    page_icon="🏗️",
+    page_icon=Image.open("logo.png"),
     layout="wide"
 )
 
