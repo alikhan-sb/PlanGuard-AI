@@ -1,0 +1,21 @@
+
+.venv/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+.env
+.streamlit/secrets.toml
+# Secrets
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Windows
+desktop.ini
+
+# Virtual environment
+.venv/
+venv/
